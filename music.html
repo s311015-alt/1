@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>專業編曲和弦工作站 | Pro Music Progression Station</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        
+        body { font-family: 'Noto Sans TC', system-ui, sans-serif; }
+        
+        /* 鋼琴樣式 */
+        .piano-svg { filter: drop-shadow(0 10px 15px rgb(0 0 0 / 0.5)); }
+        .key-white { fill: #f8f9fa; stroke: #1f2937; stroke-width: 4; transition: fill 0.1s; }
+        .key-black { fill: #1f2937; stroke: #111827; stroke-width: 3; transition: fill 0.1s; }
+        .key-highlight { fill: #10b981 !important; filter: brightness(1.2); }
+        .key-bass { fill: #f59e0b !important; }
+        
+        /* 指板樣式 */
+        .fretboard-string { stroke: #52525b; stroke-width: 2; }
+        .fretboard-fret { stroke: #3f3f46; stroke-width: 3; }
+        .fret-dot { fill: #10b981; }
+        .fret-root { fill: #f59e0b; }
+        .fret-text { fill: #18181b; font-size: 10px; font-weight: bold; text-anchor: middle; dominant-baseline: central; }
+        
+        .chord-card { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .chord-card:hover { transform: translateY(-4px); box-shadow: 0 10px 20px -5px rgb(0 0 0 / 0.3); }
+        
+        /* 播放時的動畫效果 */
+        .playing-chord {
+            border-color: #10b981 !important;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.3);
+            transform: scale(1.02);
+            background-color: #064e3b !important;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-12">
+    <div class="max-w-[1400px] mx-auto p-4 md:p-6">
+        
+        <div class="flex flex-col xl:flex-row xl:items-end justify-between mb-8 gap-6">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-bold mb-3 border border-emerald-500/20">
+                    PRO EDITION V3
+                </div>
+                <h1 class="text-3xl md:text-4xl font-black tracking-tight">🎹 專業編曲和弦工作站</h1>
+                <p class="text-zinc-400 mt-2 font-medium">支援 9/11 延伸和弦 • 借用和弦 (Modal Mixture) • 風格化進行音序器</p>
+            </div>
+            
+            <div class="bg-zinc-900 border border-zinc-700 rounded-2xl p-4 flex flex-wrap items-end gap-3 shadow-2xl">
+                <div>
+                    <label class="block text-[10px] text-zinc-500 mb-1 font-bold uppercase">根音 Root</label>
+                    <select id="build-root" class="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm font-bold focus:outline-none focus:border-emerald-500"></select>
+                </div>
+                <div>
+                    <label class="block text-[10px] text-zinc-500 mb-1 font-bold uppercase">性質 Quality</label>
+                    <select id="build-quality" class="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                        <option value="maj">大 (Maj)</option>
+                        <option value="min">小 (Min)</option>
+                        <option value="dom7">屬七 (7)</option>
+                        <option value="maj7">大七 (Maj7)</option>
+                        <option value="min7">小七 (Min7)</option>
+                        <option value="maj9">大九 (Maj9)</option>
+                        <option value="min9">小九 (Min9)</option>
+                        <option value="dom9">屬九 (9)</option>
+                        <option value="min11">小十一 (Min11)</option>
+                        <option value="maj6">大六 (6)</option>
+                        <option value="dim">減 (Dim)</option>
+                        <option value="m7b5">半減七 (m7b5)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10px] text-zinc-500 mb-1 font-bold uppercase">修飾 Sus/Omit</label>
+                    <select id="build-mod" class="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                        <option value="none">無 (None)</option>
+                        <option value="sus2">sus2</option>
+                        <option value="sus4">sus4</option>
+                        <option value="omit3">omit 3 (Power)</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-zinc-600 text-2xl font-light">/</span>
+                    <div>
+                        <label class="block text-[10px] text-amber-500 mb-1 font-bold uppercase">低音 Bass</label>
+                        <select id="build-bass" class="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500">
+                            <option value="none">同根音</option>
+                        </select>
+                    </div>
+                </div>
+                <button onclick="buildCustomChord()" class="bg-emerald-600 hover:bg-emerald-500 px-5 py-2 rounded-lg text-sm font-bold transition shadow-lg shadow-emerald-900/50">
+                    構造並試聽
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            
+            <div class="xl:col-span-4 flex flex-col gap-6">
+                <div class="bg-zinc-900 rounded-3xl p-6 border border-zinc-800">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-sm font-black text-zinc-400 uppercase tracking-widest">全局調性 (Key Center)</h3>
+                        <button onclick="playScale()" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg border border-zinc-700 transition">🎵 播放音階</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="col-span-2">
+                            <select id="key-root" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-xl font-bold focus:border-emerald-500 outline-none text-center"></select>
+                        </div>
+                        <button id="btn-major" onclick="setMode('Major')" class="py-2.5 rounded-xl text-sm font-bold border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 transition">大調 Major</button>
+                        <button id="btn-minor" onclick="setMode('Minor')" class="py-2.5 rounded-xl text-sm font-bold border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 transition">小調 Minor</button>
+                    </div>
+                </div>
+
+                <div class="bg-zinc-900 rounded-3xl p-6 border border-zinc-800 flex-1">
+                    <div class="flex justify-between items-end mb-4">
+                        <h3 class="text-sm font-black text-zinc-400 uppercase tracking-widest">順階和弦 (Diatonic)</h3>
+                        <div class="flex gap-1 bg-zinc-950 p-1 rounded-lg border border-zinc-800">
+                            <button onclick="setChordComplexity('triad')" id="btn-triad" class="px-3 py-1 text-xs font-bold rounded bg-zinc-800 text-white">三和弦</button>
+                            <button onclick="setChordComplexity('seventh')" id="btn-seventh" class="px-3 py-1 text-xs font-bold rounded text-zinc-500 hover:text-white">七和弦</button>
+                        </div>
+                    </div>
+                    <div id="diatonic-list" class="grid grid-cols-2 gap-2 mb-6"></div>
+
+                    <h3 class="text-sm font-black text-zinc-400 uppercase tracking-widest mb-4">借用和弦 (Modal Mixture)</h3>
+                    <div id="borrowed-list" class="grid grid-cols-3 gap-2"></div>
+                </div>
+            </div>
+
+            <div class="xl:col-span-8 flex flex-col gap-6">
+                
+                <div class="bg-zinc-900 rounded-3xl p-6 md:p-8 border border-zinc-800 relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-500 to-teal-600"></div>
+                    
+                    <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+                        <div class="flex gap-2 p-1 bg-zinc-950 rounded-xl border border-zinc-800 self-start">
+                            <button onclick="switchTab('piano')" id="tab-piano" class="px-5 py-2.5 rounded-lg text-sm font-bold bg-zinc-800 text-white shadow">🎹 鋼琴視角</button>
+                            <button onclick="switchTab('guitar')" id="tab-guitar" class="px-5 py-2.5 rounded-lg text-sm font-bold text-zinc-500 hover:text-white transition">🎸 吉他指板</button>
+                        </div>
+                        
+                        <div class="flex items-center gap-4 self-end md:self-auto">
+                            <div id="current-chord-degree" class="text-zinc-500 font-bold text-xl">Ⅰ</div>
+                            <div id="current-chord-name" class="px-6 py-2 bg-zinc-950 border border-emerald-900/50 rounded-2xl text-emerald-400 font-mono text-2xl font-black shadow-inner shadow-emerald-900/20">
+                                Cmaj7
+                            </div>
+                            <button onclick="playCurrentChord()" class="w-12 h-12 bg-emerald-600 hover:bg-emerald-500 rounded-full flex items-center justify-center text-xl shadow-lg shadow-emerald-900/50 transition transform hover:scale-110 active:scale-95">
+                                ▶
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div id="view-piano" class="block">
+                        <svg id="piano-svg" width="100%" height="220" viewBox="0 0 840 220" class="piano-svg bg-zinc-950 rounded-3xl border border-zinc-800"></svg>
+                    </div>
+
+                    <div id="view-guitar" class="hidden text-center">
+                        <div class="text-xs text-zinc-500 mb-3 font-medium uppercase tracking-widest">Standard Tuning (EADGBE)</div>
+                        <svg id="guitar-svg" width="100%" height="200" viewBox="0 0 800 200" class="bg-zinc-950 rounded-3xl border border-zinc-800"></svg>
+                    </div>
+                </div>
+
+                <div class="bg-zinc-900 rounded-3xl p-6 md:p-8 border border-zinc-800">
+                    <h3 class="text-sm font-black text-zinc-400 uppercase tracking-widest mb-6 border-b border-zinc-800 pb-2">組成音與音程 (Notes & Intervals)</h3>
+                    <div id="chord-notes-detail" class="flex flex-wrap gap-4"></div>
+                </div>
+
+                <div class="bg-zinc-900 rounded-3xl p-6 md:p-8 border border-zinc-800 xl:mt-auto">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                        <div>
+                            <h3 class="text-sm font-black text-amber-500 uppercase tracking-widest flex items-center gap-2">
+                                <span class="bg-amber-500 w-2 h-2 rounded-full animate-pulse"></span> Progression Lab
+                            </h3>
+                            <p class="text-xs text-zinc-500 mt-1">內建風格音序器，點擊播放自動推進</p>
+                        </div>
+                        <select id="prog-genre-select" onchange="renderProgressions()" class="bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-sm font-bold focus:outline-none focus:border-amber-500">
+                            <option value="Pop">流行 Pop</option>
+                            <option value="JPop">日系 J-Pop</option>
+                            <option value="RnB">節奏藍調 R&B</option>
+                            <option value="Jazz">爵士 Jazz</option>
+                            <option value="Cinematic">電影配樂 Cinematic</option>
+                        </select>
+                    </div>
+                    <div id="progression-lab-list" class="space-y-4"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ====================== 音樂理論核心 (ChordEngine) ======================
+        class ChordEngine {
+            constructor() {
+                this.notes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+                
+                this.scalePatterns = { "Major": [0, 2, 4, 5, 7, 9, 11], "Minor": [0, 2, 3, 5, 7, 8, 10] };
+
+                // 擴充的高階和弦性質
+                this.qualities = {
+                    "maj": [0, 4, 7], "min": [0, 3, 7], "dim": [0, 3, 6], "aug": [0, 4, 8],
+                    "dom7": [0, 4, 7, 10], "maj7": [0, 4, 7, 11], "min7": [0, 3, 7, 10], "m7b5": [0, 3, 6, 10],
+                    // 9ths, 11ths, 6ths
+                    "maj9": [0, 4, 7, 11, 14], "min9": [0, 3, 7, 10, 14], "dom9": [0, 4, 7, 10, 14],
+                    "min11": [0, 3, 7, 10, 14, 17], "maj6": [0, 4, 7, 9]
+                };
+            }
+
+            getRootIndex(root) { return this.notes.indexOf(root); }
+            getNote(index) { return this.notes[(index % 12 + 12) % 12]; }
+
+            getScale(root, mode) {
+                const rootIdx = this.getRootIndex(root);
+                const intervals = this.scalePatterns[mode];
+                const semitones = intervals.map(i => (rootIdx + i) % 12);
+                return { notes: semitones.map(s => this.notes[s]), semitones, rootIdx };
+            }
+
+            buildChord(rootName, quality, mod = "none", bassName = "none", degreeLabel = "") {
+                const rootIdx = this.getRootIndex(rootName);
+                let intervals = [...this.qualities[quality]];
+
+                if (mod === "sus2") intervals[1] = 2;
+                if (mod === "sus4") intervals[1] = 5;
+                if (mod === "omit3") intervals.splice(1, 1);
+
+                let pitchClasses = intervals.map(i => (rootIdx + i) % 12);
+                
+                let bassIdx = null;
+                if (bassName !== "none") {
+                    bassIdx = this.getRootIndex(bassName);
+                    if (!pitchClasses.includes(bassIdx)) pitchClasses.push(bassIdx);
+                }
+
+                const notes = pitchClasses.map(p => this.notes[p]);
+                
+                let name = rootName;
+                if(quality==="min") name+="m"; else if(quality!=="maj") name+=quality.replace("maj","M").replace("min","m").replace("dom","");
+                if (mod !== "none") name += `(${mod})`;
+                if (bassName !== "none" && bassName !== rootName) name += `/${bassName}`;
+
+                return {
+                    name, root: rootName, notes, pitchClasses,
+                    intervals: this.getIntervalNames(intervals),
+                    bassIdx: bassIdx !== null ? bassIdx : rootIdx,
+                    degreeLabel: degreeLabel || (quality.includes("min") ? "m" : "M")
+                };
+            }
+
+            getDiatonicChords(root, mode, complexity) {
+                const scale = this.getScale(root, mode);
+                const is7th = complexity === "seventh";
+                const diatonic = [];
+                const romans = mode === "Major" 
+                    ? ["Ⅰ", "ⅱ", "ⅲ", "Ⅳ", "Ⅴ", "ⅵ", "ⅶ°"] 
+                    : ["ⅰ", "ⅱ°", "Ⅲ", "ⅳ", "ⅴ", "Ⅵ", "Ⅶ"];
+
+                for (let deg = 0; deg < 7; deg++) {
+                    const chordIndices = is7th ? [deg, (deg+2)%7, (deg+4)%7, (deg+6)%7] : [deg, (deg+2)%7, (deg+4)%7];
+                    const chordSemitones = chordIndices.map(i => scale.semitones[i]);
+                    const rootSemi = chordSemitones[0];
+                    const intervals = chordSemitones.map(s => (s - rootSemi + 12) % 12);
+                    
+                    let q = "maj";
+                    if(is7th) {
+                        if(intervals[1]===4 && intervals[3]===11) q="maj7";
+                        else if(intervals[1]===4 && intervals[3]===10) q="dom7";
+                        else if(intervals[1]===3 && intervals[2]===7) q="min7";
+                        else if(intervals[1]===3 && intervals[2]===6) q="m7b5";
+                    } else {
+                        if(intervals[1]===3 && intervals[2]===7) q="min";
+                        else if(intervals[1]===3 && intervals[2]===6) q="dim";
+                    }
+
+                    diatonic.push(this.buildChord(this.notes[rootSemi], q, "none", "none", romans[deg]));
+                }
+                return diatonic;
+            }
+
+            // 調式互換 (Modal Mixture) - 常用借用和弦
+            getBorrowedChords(root, mode) {
+                const rIdx = this.getRootIndex(root);
+                const borrowed = [];
+                if (mode === "Major") {
+                    // 借用同名小調 (Parallel Minor): bIII, iv, bVI, bVII
+                    borrowed.push(this.buildChord(this.getNote(rIdx+3), "maj7", "none", "none", "♭ⅢM7"));
+                    borrowed.push(this.buildChord(this.getNote(rIdx+5), "min7", "none", "none", "ⅳm7"));
+                    borrowed.push(this.buildChord(this.getNote(rIdx+8), "maj7", "none", "none", "♭ⅥM7"));
+                    borrowed.push(this.buildChord(this.getNote(rIdx+10), "dom7", "none", "none", "♭Ⅶ7"));
+                } else {
+                    // 小調借用大調 (Picardy third 等)
+                    borrowed.push(this.buildChord(this.getNote(rIdx+0), "maj", "none", "none", "Ⅰ"));
+                    borrowed.push(this.buildChord(this.getNote(rIdx+5), "maj", "none", "none", "Ⅳ"));
+                }
+                return borrowed;
+            }
+
+            getIntervalNames(intervalArray) {
+                const map = { 0:"1", 1:"b9", 2:"2/9", 3:"b3", 4:"3", 5:"4/11", 6:"b5", 7:"5", 8:"#5", 9:"6/13", 10:"b7", 11:"7", 14:"9", 17:"11" };
+                return intervalArray.map(i => map[i] || i);
+            }
+        }
+
+        // ====================== 和弦進行實驗室資料 ======================
+        const genreProgressions = {
+            "Pop": [
+                { name: "流行黃金四和弦 (I-V-vi-IV)", roman: "Ⅰ - Ⅴ - ⅵ - Ⅳ", pattern: [{d:0, q:'maj'}, {d:7, q:'maj'}, {d:9, q:'min'}, {d:5, q:'maj'}] },
+                { name: "傷心情歌 (vi-IV-I-V)", roman: "ⅵ - Ⅳ - Ⅰ - Ⅴ", pattern: [{d:9, q:'min'}, {d:5, q:'maj'}, {d:0, q:'maj'}, {d:7, q:'maj'}] }
+            ],
+            "JPop": [
+                { name: "王道進行 (Royal Road)", roman: "ⅣM7 - Ⅴ7 - ⅲm7 - ⅵm7", pattern: [{d:5, q:'maj7'}, {d:7, q:'dom7'}, {d:4, q:'min7'}, {d:9, q:'min7'}] },
+                { name: "丸之內進行 (Just the Two of Us)", roman: "ⅣM7 - Ⅲ7 - ⅵm7 - Ⅰ7", pattern: [{d:5, q:'maj7'}, {d:4, q:'dom7'}, {d:9, q:'min7'}, {d:0, q:'dom7'}] }
+            ],
+            "RnB": [
+                { name: "Neo-Soul 擴充", roman: "ⅣM9 - Ⅲ7 - ⅵm11 - ⅠM9", pattern: [{d:5, q:'maj9'}, {d:4, q:'dom7'}, {d:9, q:'min11'}, {d:0, q:'maj9'}] },
+                { name: "R&B 經典 2-5", roman: "ⅱm9 - Ⅴ9 - ⅠM9", pattern: [{d:2, q:'min9'}, {d:7, q:'dom9'}, {d:0, q:'maj9'}, {d:0, q:'maj6'}] }
+            ],
+            "Jazz": [
+                { name: "爵士 2-5-1", roman: "ⅱm7 - Ⅴ7 - ⅠM7", pattern: [{d:2, q:'min7'}, {d:7, q:'dom7'}, {d:0, q:'maj7'}, {d:0, q:'maj6'}] }
+            ],
+            "Cinematic": [
+                { name: "史詩史詩 (Epic Minor)", roman: "ⅰ - Ⅵ - Ⅲ - Ⅶ", pattern: [{d:0, q:'min'}, {d:8, q:'maj'}, {d:3, q:'maj'}, {d:10, q:'maj'}] } // 相對於小調根音 (以大調角度計算為 0=Am, 8=F, 3=C, 10=G)
+            ]
+        };
+
+        // ====================== 全域狀態 ======================
+        const engine = new ChordEngine();
+        let currentKeyRoot = "C";
+        let currentMode = "Major";
+        let chordComplexity = "seventh";
+        let currentChord = null;
+        let synth = null;
+        let activeTab = "piano";
+        let isPlayingSequence = false;
+
+        // ====================== 初始化與 UI 互動 ======================
+        async function initTone() {
+            if (!synth) {
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "sawtooth" },
+                    envelope: { attack: 0.05, decay: 0.3, sustain: 0.4, release: 1.5 },
+                    filter: { Q: 1, type: "lowpass", rolloff: -24 }
+                }).toDestination();
+                // 加一點和聲感
+                const chorus = new Tone.Chorus(4, 2.5, 0.5).toDestination().start();
+                synth.connect(chorus);
+                Tone.Destination.volume.value = -10;
+            }
+            await Tone.start();
+        }
+
+        function populateSelects() {
+            const rootSelect = document.getElementById("key-root");
+            const buildRoot = document.getElementById("build-root");
+            const buildBass = document.getElementById("build-bass");
+            
+            engine.notes.forEach(note => {
+                rootSelect.add(new Option(note, note));
+                buildRoot.add(new Option(note, note));
+                buildBass.add(new Option(note, note));
+            });
+            rootSelect.value = "C";
+            rootSelect.addEventListener("change", (e) => { currentKeyRoot = e.target.value; updateKey(); });
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById("btn-major").className = `py-2.5 rounded-xl text-sm font-bold border ${mode==='Major'?'border-emerald-500 bg-emerald-900/20 text-emerald-400':'border-zinc-700 bg-zinc-800 text-white'} transition`;
+            document.getElementById("btn-minor").className = `py-2.5 rounded-xl text-sm font-bold border ${mode==='Minor'?'border-emerald-500 bg-emerald-900/20 text-emerald-400':'border-zinc-700 bg-zinc-800 text-white'} transition`;
+            updateKey();
+        }
+
+        function setChordComplexity(type) {
+            chordComplexity = type;
+            document.getElementById("btn-triad").className = `px-3 py-1 text-xs font-bold rounded ${type==='triad'?'bg-zinc-700 text-white':'text-zinc-500'}`;
+            document.getElementById("btn-seventh").className = `px-3 py-1 text-xs font-bold rounded ${type==='seventh'?'bg-zinc-700 text-white':'text-zinc-500'}`;
+            updateKey();
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            ["piano", "guitar"].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+                const btn = document.getElementById(`tab-${t}`);
+                if(t === tab) {
+                    btn.className = "px-5 py-2.5 rounded-lg text-sm font-bold bg-zinc-800 text-white shadow";
+                } else {
+                    btn.className = "px-5 py-2.5 rounded-lg text-sm font-bold text-zinc-500 hover:text-white transition";
+                }
+            });
+            renderVisuals();
+        }
+
+        function updateKey() {
+            const diatonic = engine.getDiatonicChords(currentKeyRoot, currentMode, chordComplexity);
+            renderChordGrid("diatonic-list", diatonic);
+
+            const borrowed = engine.getBorrowedChords(currentKeyRoot, currentMode);
+            renderChordGrid("borrowed-list", borrowed);
+
+            renderProgressions();
+            setChord(diatonic[0]);
+        }
+
+        function renderChordGrid(containerId, chords) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = chords.map((chord, i) => `
+                <div onclick='setChordAndPlay(${JSON.stringify(chord).replace(/'/g, "&#39;")})' 
+                     class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-emerald-500 rounded-xl p-3 cursor-pointer transition text-center flex flex-col justify-center">
+                    <div class="text-zinc-400 text-xs font-black mb-1">${chord.degreeLabel}</div>
+                    <div class="font-mono text-lg font-bold">${chord.name}</div>
+                </div>
+            `).join("");
+        }
+
+        function buildCustomChord() {
+            const r = document.getElementById("build-root").value;
+            const q = document.getElementById("build-quality").value;
+            const m = document.getElementById("build-mod").value;
+            const b = document.getElementById("build-bass").value;
+            
+            const customChord = engine.buildChord(r, q, m, b, "CUSTOM");
+            setChord(customChord);
+            playCurrentChord();
+        }
+
+        function setChordAndPlay(chord) {
+            setChord(chord);
+            playCurrentChord();
+        }
+
+        function setChord(chord) {
+            currentChord = chord;
+            document.getElementById("current-chord-name").textContent = chord.name;
+            document.getElementById("current-chord-degree").textContent = chord.degreeLabel;
+            
+            const detailDiv = document.getElementById("chord-notes-detail");
+            detailDiv.innerHTML = chord.notes.map((n, i) => {
+                const isBass = n === engine.notes[chord.bassIdx] && i === chord.notes.length - 1; // Simplistic bass check
+                return `
+                <div class="flex items-center gap-3 bg-zinc-950 border border-zinc-800 px-4 py-3 rounded-xl flex-1 min-w-[100px]">
+                    <div class="w-10 h-10 flex items-center justify-center bg-zinc-900 rounded-lg text-emerald-500 font-bold border border-zinc-800">${chord.intervals[i] || 'B'}</div>
+                    <div class="font-mono text-2xl font-bold">${n}</div>
+                </div>
+            `}).join("");
+
+            renderVisuals();
+        }
+
+        function renderProgressions() {
+            const genre = document.getElementById("prog-genre-select").value;
+            const progs = genreProgressions[genre];
+            const container = document.getElementById("progression-lab-list");
+            
+            // Base offset for Minor mode calculation (A minor is relative to C major)
+            const modeOffset = currentMode === "Minor" ? 9 : 0;
+            const keyRootIdx = engine.getRootIndex(currentKeyRoot);
+            
+            container.innerHTML = progs.map((prog, idx) => {
+                // Generate chords for this progression
+                const progChords = prog.pattern.map(p => {
+                    const relativeRoot = engine.getNote(keyRootIdx + modeOffset + p.d);
+                    return engine.buildChord(relativeRoot, p.q, "none", "none");
+                });
+                
+                return `
+                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 hover:border-amber-500/50 transition">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <h4 class="text-amber-500 font-bold text-lg">${prog.name}</h4>
+                            <div class="text-zinc-500 text-sm font-mono mt-1">${prog.roman}</div>
+                        </div>
+                        <button onclick='playSequence(${idx}, ${JSON.stringify(progChords).replace(/'/g, "&#39;")})' 
+                                class="w-10 h-10 bg-amber-600 hover:bg-amber-500 rounded-xl flex items-center justify-center text-lg shadow-lg">▶</button>
+                    </div>
+                    <div id="seq-grid-${idx}" class="grid grid-cols-4 gap-3">
+                        ${progChords.map(c => `<div class="bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-center font-mono font-bold text-lg transition-all duration-200">${c.name}</div>`).join("")}
+                    </div>
+                </div>
+            `}).join("");
+        }
+
+        // ====================== 視覺化渲染 ======================
+        function renderVisuals() {
+            if(!currentChord) return;
+            if(activeTab === "piano") renderPiano(currentChord);
+            if(activeTab === "guitar") renderGuitar(currentChord);
+        }
+
+        function renderPiano(chord) {
+            const svg = document.getElementById("piano-svg");
+            svg.innerHTML = "";
+            let x = 20;
+            const pitchSet = new Set(chord.pitchClasses);
+            
+            for (let octave = 3; octave <= 4; octave++) {
+                for (let i = 0; i < 12; i++) {
+                    const isBlack = [1, 3, 6, 8, 10].includes(i);
+                    const isHighlight = pitchSet.has(i);
+                    const isBass = i === chord.bassIdx && octave === 3;
+
+                    if (!isBlack) {
+                        const w = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                        w.setAttribute("x", x); w.setAttribute("y", 30); w.setAttribute("width", 48); w.setAttribute("height", 180); w.setAttribute("rx", 6);
+                        w.setAttribute("class", `key-white ${isHighlight ? 'key-highlight' : ''}`);
+                        svg.appendChild(w);
+
+                        if(isBass) {
+                            const b = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                            b.setAttribute("cx", x + 24); b.setAttribute("cy", 190); b.setAttribute("r", 8); b.setAttribute("class", "key-bass");
+                            svg.appendChild(b);
+                        }
+                        x += 48;
+                    } else {
+                        const bX = x - 48 * 0.65;
+                        const b = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                        b.setAttribute("x", bX); b.setAttribute("y", 30); b.setAttribute("width", 30); b.setAttribute("height", 110); b.setAttribute("rx", 4);
+                        b.setAttribute("class", `key-black ${isHighlight ? 'key-highlight' : ''}`);
+                        svg.appendChild(b);
+                    }
+                }
+            }
+        }
+
+        function renderGuitar(chord) {
+            const svg = document.getElementById("guitar-svg");
+            svg.innerHTML = "";
+            const strings = 6, frets = 5, yStart = 40, spacing = 24, width = 800;
+            const tuning = [4, 9, 2, 7, 11, 4]; // EADGBE
+            const names = ['E','A','D','G','B','E'];
+            const fretSpacing = (width - 100) / frets;
+
+            for(let i=0; i<strings; i++) {
+                const y = yStart + i * spacing;
+                const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                line.setAttribute("x1", 80); line.setAttribute("y1", y); line.setAttribute("x2", width-20); line.setAttribute("y2", y);
+                line.setAttribute("class", "fretboard-string");
+                svg.appendChild(line);
+
+                const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                text.setAttribute("x", 60); text.setAttribute("y", y); text.setAttribute("fill", "#a1a1aa"); text.setAttribute("font-size", "14"); text.setAttribute("text-anchor", "end"); text.setAttribute("dominant-baseline", "central");
+                text.textContent = names[strings - 1 - i];
+                svg.appendChild(text);
+            }
+
+            for(let i=0; i<=frets; i++) {
+                const x = 80 + i * fretSpacing;
+                const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                line.setAttribute("x1", x); line.setAttribute("y1", yStart); line.setAttribute("x2", x); line.setAttribute("y2", yStart + (strings-1)*spacing);
+                line.setAttribute("class", "fretboard-fret");
+                if(i===0) line.setAttribute("stroke-width", "8");
+                svg.appendChild(line);
+                
+                if(i>0) {
+                    const fNum = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    fNum.setAttribute("x", x - fretSpacing/2); fNum.setAttribute("y", yStart + strings*spacing + 15); fNum.setAttribute("fill", "#52525b"); fNum.setAttribute("font-size", "12"); fNum.setAttribute("text-anchor", "middle");
+                    fNum.textContent = i;
+                    svg.appendChild(fNum);
+                }
+            }
+
+            const pitchSet = new Set(chord.pitchClasses);
+            for(let stringIdx=0; stringIdx<strings; stringIdx++) {
+                const visualYIdx = strings - 1 - stringIdx; 
+                const y = yStart + visualYIdx * spacing;
+                const stringTunePc = tuning[stringIdx];
+                
+                let foundFret = -1;
+                for(let fret=0; fret<=frets; fret++) {
+                    const notePc = (stringTunePc + fret) % 12;
+                    if(pitchSet.has(notePc)) {
+                        foundFret = fret;
+                        const isBass = notePc === chord.bassIdx;
+                        const cx = fret === 0 ? 80 - 15 : 80 + fret*fretSpacing - fretSpacing/2;
+                        
+                        if(fret === 0) {
+                            const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                            circle.setAttribute("cx", cx); circle.setAttribute("cy", y); circle.setAttribute("r", "6");
+                            circle.setAttribute("fill", "none"); circle.setAttribute("stroke", isBass ? "#f59e0b" : "#10b981"); circle.setAttribute("stroke-width", "2");
+                            svg.appendChild(circle);
+                        } else {
+                            const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                            circle.setAttribute("cx", cx); circle.setAttribute("cy", y); circle.setAttribute("r", "10");
+                            circle.setAttribute("class", isBass ? "fret-root" : "fret-dot");
+                            svg.appendChild(circle);
+                        }
+                        break;
+                    }
+                }
+                
+                if(foundFret === -1) {
+                    const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    t.setAttribute("x", 65); t.setAttribute("y", y); t.setAttribute("fill", "#ef4444"); t.setAttribute("font-size", "14"); t.setAttribute("font-weight", "bold"); t.setAttribute("text-anchor", "middle"); t.setAttribute("dominant-baseline", "central");
+                    t.textContent = "×";
+                    svg.appendChild(t);
+                }
+            }
+        }
+
+        // ====================== 音訊控制 ======================
+        function getPlayableNotes(chord) {
+            let octave = 4;
+            let playable = chord.notes.map(n => {
+                let note = n + octave;
+                if(engine.notes.indexOf(n) < engine.notes.indexOf(chord.root)) note = n + (octave + 1);
+                return note;
+            });
+            playable.unshift(engine.notes[chord.bassIdx] + "3");
+            return playable;
+        }
+
+        async function playCurrentChord() {
+            if(!currentChord) return;
+            await initTone();
+            synth.triggerAttackRelease(getPlayableNotes(currentChord), "2n");
+        }
+
+        async function playScale() {
+            await initTone();
+            const scale = engine.getScale(currentKeyRoot, currentMode);
+            let time = Tone.now();
+            scale.notes.forEach((n, i) => synth.triggerAttackRelease(n + "4", "8n", time + i * 0.25));
+            synth.triggerAttackRelease(currentKeyRoot + "5", "2n", time + scale.notes.length * 0.25);
+        }
+
+        async function playSequence(seqIdx, chords) {
+            if (isPlayingSequence) return;
+            isPlayingSequence = true;
+            await initTone();
+            
+            const grid = document.getElementById(`seq-grid-${seqIdx}`);
+            const cards = grid.children;
+            const duration = 1.5; // Seconds per chord
+            let time = Tone.now();
+
+            chords.forEach((chord, i) => {
+                // Schedule audio
+                synth.triggerAttackRelease(getPlayableNotes(chord), `${duration}s`, time);
+                
+                // Schedule visual highlights
+                setTimeout(() => {
+                    // Remove highlight from all
+                    Array.from(cards).forEach(c => c.classList.remove("playing-chord"));
+                    // Add highlight to current
+                    cards[i].classList.add("playing-chord");
+                    setChord(chord);
+                }, (time - Tone.now()) * 1000);
+
+                time += duration;
+            });
+
+            // Cleanup sequence after it finishes
+            setTimeout(() => {
+                Array.from(cards).forEach(c => c.classList.remove("playing-chord"));
+                isPlayingSequence = false;
+            }, (time - Tone.now()) * 1000);
+        }
+
+        // ====================== 啟動 ======================
+        window.onload = () => {
+            populateSelects();
+            setMode("Major");
+            document.body.addEventListener("click", () => initTone(), { once: true });
+        };
+    </script>
+</body>
+</html>
